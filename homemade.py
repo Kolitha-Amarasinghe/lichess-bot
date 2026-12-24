@@ -17,6 +17,51 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+# ---------------------------------------------------------------------------
+# Spider_Max's brain: simple material evaluation + negamax with alpha-beta
+# ---------------------------------------------------------------------------
+
+# Piece values: 1=pawn, 2=knight, 3=bishop, 4=rook, 5=queen, 6=king
+VALUES = {1: 1, 2: 3, 3: 3, 4: 5, 5: 9, 6: 0}
+
+
+def score(board):
+    """Score the position from the point of view of the side to move."""
+    if board.is_checkmate():
+        return -1000
+    if board.is_stalemate() or board.is_insufficient_material():
+        return 0
+    return sum(VALUES[p.piece_type] * (1 if p.color == board.turn else -1)
+               for p in board.piece_map().values())
+
+
+def negamax(board, depth, alpha=-10000, beta=10000):
+    """Search the move tree to the given depth using alpha-beta pruning."""
+    if depth == 0 or board.is_game_over():
+        return score(board)
+    for move in board.legal_moves:
+        board.push(move)
+        alpha = max(alpha, -negamax(board, depth - 1, -beta, -alpha))
+        board.pop()
+        if alpha >= beta:
+            break
+    return alpha
+
+
+def best_move(board, depth=2):
+    """Pick the best move; ties are broken randomly."""
+    def value(move):
+        board.push(move)
+        v = -negamax(board, depth - 1)
+        board.pop()
+        return v, random.random()
+    return max(board.legal_moves, key=value)
+
+
+# ---------------------------------------------------------------------------
+# Engine classes
+# ---------------------------------------------------------------------------
+
 class ExampleEngine(MinimalEngine):
     """An example engine that all homemade engines inherit."""
 
@@ -94,3 +139,12 @@ class ComboEngine(ExampleEngine):
             possible_moves.sort(key=str)
             move = possible_moves[0]
         return PlayResult(move, None, draw_offered=draw_offered)
+
+
+class MyBot(ExampleEngine):
+    """Spider_Max: material-based negamax bot."""
+
+    def search(self, board: chess.Board, *args: HOMEMADE_ARGS_TYPE) -> PlayResult:  # noqa: ARG002
+        """Choose the best move found by a depth-2 search."""
+        move = best_move(board, depth=2)
+        return PlayResult(move, None)
